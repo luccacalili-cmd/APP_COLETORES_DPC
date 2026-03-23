@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = "postgresql://postgres:admin123@localhost:5432/gestao_coletores?schema=public"
+}
+
+model Funcionario {
+  id           String   @id @default(uuid())
+  nome         String   @unique
+  cargo        String?
+  departamento String?
+  matricula    String?  @unique // Otimizado: Busca rápida por crachá/matrícula
+  telefone     String?
+  ativo        Boolean  @default(true)
+  created_at   DateTime @default(now())
+  coletores    Coletor[]
+  historico    HistoricoAtribuicao[]
+
+  @@index([nome]) // Melhora a velocidade da barra de busca por nome
+}
+
+model Coletor {
+  id             String   @id @default(uuid())
+  nome           String   @unique
+  modelo         String?
+  numero_serie   String?  @unique // Otimizado: Essencial para bipar o serial do aparelho
+  status         String   @default("disponivel")
+  observacoes    String?
+  created_at     DateTime @default(now())
+  funcionario_id String?
+  funcionario    Funcionario? @relation(fields: [funcionario_id], references: [id])
+  historico      HistoricoAtribuicao[]
+
+  @@index([status]) // Otimizado: Acelera o filtro de "Disponíveis" vs "Em Uso"
+}
+
+model HistoricoAtribuicao {
+  id             String      @id @default(uuid())
+  tipo           String      // "atribuicao" ou "remocao"
+  data_evento    DateTime    @default(now())
+  coletor_id     String
+  coletor        Coletor     @relation(fields: [coletor_id], references: [id], onDelete: Cascade)
+  funcionario_id String
+  funcionario    Funcionario @relation(fields: [funcionario_id], references: [id], onDelete: Cascade)
+  responsavel     String?
+
+  @@index([coletor_id])
+  @@index([funcionario_id])
+  @@index([data_evento]) // Acelera a geração de relatórios por data
+}
+
+model Usuario {
+  id         String   @id @default(uuid())
+  nome       String
+  email      String   @unique
+  senha      String   
+  cargo      String?  
+  role       String   @default("comum") // Adicione esta linha (master ou comum)
+  created_at DateTime @default(now())
+}
