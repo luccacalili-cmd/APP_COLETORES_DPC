@@ -23,7 +23,7 @@ export default function Funcionarios() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   // --- CONTROLE DE ACESSO ---
-  const userJson = localStorage.getItem('user_lcalili'); // ou o nome que você usou
+  const userJson = localStorage.getItem('user_lcalili');
   const userLogado = userJson ? JSON.parse(userJson) : null;
   const isMaster = userLogado?.role === 'master';
 
@@ -44,24 +44,50 @@ export default function Funcionarios() {
   });
 
   const updateMut = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Funcionario.update(id, data),
+    // AJUSTADO: Usando fetch direto para enviar o role no header e validar a edição no backend
+    mutationFn: async ({ id, data }) => {
+      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'role': userLogado?.role
+        },
+        body: JSON.stringify(data)
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Erro ao atualizar');
+      return resData;
+    },
     onSuccess: () => { 
       queryClient.invalidateQueries({ queryKey: ['funcionarios'] }); 
       setFormOpen(false); 
       toast.success('Funcionário atualizado'); 
     },
+    onError: (error) => {
+      toast.error(error.message || 'Erro ao atualizar funcionário');
+    }
   });
 
   const deleteMut = useMutation({
-    mutationFn: (id) => base44.entities.Funcionario.delete(id),
+    mutationFn: async (id) => {
+      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'role': userLogado?.role 
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao excluir');
+      return data;
+    },
     onSuccess: () => { 
       queryClient.invalidateQueries({ queryKey: ['funcionarios'] }); 
       setDeleteTarget(null); 
-      toast.success('Funcionário excluído'); 
+      toast.success('Funcionário removido'); 
     },
     onError: (error) => {
-      // Se o backend barrar, mostramos a mensagem de erro
-      toast.error(error.response?.data?.error || 'Erro ao excluir funcionário');
+      toast.error(error.message || 'Erro ao excluir funcionário');
     }
   });
 
@@ -111,7 +137,6 @@ export default function Funcionarios() {
             </div>
           </div>
           
-          {/* AQUI: Retirei o {isMaster && ...} - Agora todos podem criar */}
           <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 hover:bg-indigo-700 h-11 rounded-xl" >
             <Plus className="w-4 h-4 mr-1.5" /> Novo Funcionário
           </Button>
@@ -146,10 +171,12 @@ export default function Funcionarios() {
 
                   {/* AÇÕES */}
                   <div className="flex items-center gap-1 flex-shrink-0 border-l dark:border-zinc-800 pl-2 ml-1">
-                    {/* EDITAR: Liberado para todos */}
-                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(f); setFormOpen(true); }}>
-                      <Pencil className="w-4 h-4 text-zinc-400" />
-                    </Button>
+                    {/* EDITAR: Trancado só para MASTER */}
+                    {isMaster && (
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(f); setFormOpen(true); }}>
+                        <Pencil className="w-4 h-4 text-zinc-400" />
+                      </Button>
+                    )}
                     
                     {/* EXCLUIR: Trancado só para MASTER */}
                     {isMaster && (
@@ -158,14 +185,12 @@ export default function Funcionarios() {
                       </Button>
                     )}
                   </div>
-
                 </div>
               </Card>
             ))}
           </div>
         )}
 
-        {/* MODAIS (Formulário e Confirmação de Exclusão) */}
         <FuncionarioFormDialog open={formOpen} onOpenChange={setFormOpen} funcionario={editing} onSave={handleSave} isSaving={createMut.isPending || updateMut.isPending} />
 
         <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
@@ -176,7 +201,13 @@ export default function Funcionarios() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel className="rounded-xl">Cancelar</AlertDialogCancel>
-              <AlertDialogAction onClick={() => deleteMut.mutate(deleteTarget.id)} className="bg-red-600 hover:bg-red-700 rounded-xl">Confirmar</AlertDialogAction>
+              <AlertDialogAction 
+                onClick={() => deleteMut.mutate(deleteTarget.id)} 
+                disabled={deleteMut.isPending}
+                className="bg-red-600 hover:bg-red-700 rounded-xl"
+              >
+                {deleteMut.isPending ? 'Excluindo...' : 'Confirmar'}
+              </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
