@@ -22,8 +22,8 @@ export default function Funcionarios() {
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // --- CONTROLE DE ACESSO (MASTER VS COMUM) ---
-  const userJson = localStorage.getItem('user_lcalili');
+  // --- CONTROLE DE ACESSO ---
+  const userJson = localStorage.getItem('user_lcalili'); // ou o nome que você usou
   const userLogado = userJson ? JSON.parse(userJson) : null;
   const isMaster = userLogado?.role === 'master';
 
@@ -59,6 +59,10 @@ export default function Funcionarios() {
       setDeleteTarget(null); 
       toast.success('Funcionário excluído'); 
     },
+    onError: (error) => {
+      // Se o backend barrar, mostramos a mensagem de erro
+      toast.error(error.response?.data?.error || 'Erro ao excluir funcionário');
+    }
   });
 
   const handleSave = (formData) => {
@@ -97,6 +101,7 @@ export default function Funcionarios() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <div className="space-y-6 pb-20">
+        
         {/* CABEÇALHO */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div>
@@ -106,12 +111,10 @@ export default function Funcionarios() {
             </div>
           </div>
           
-          {/* BOTÃO NOVO: TRAVADO PARA MASTER */}
-          {isMaster && (
-            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 hover:bg-indigo-700 h-11 rounded-xl" >
-              <Plus className="w-4 h-4 mr-1.5" /> Novo Funcionário
-            </Button>
-          )}
+          {/* AQUI: Retirei o {isMaster && ...} - Agora todos podem criar */}
+          <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 hover:bg-indigo-700 h-11 rounded-xl" >
+            <Plus className="w-4 h-4 mr-1.5" /> Novo Funcionário
+          </Button>
         </div>
 
         {/* BARRA DE BUSCA */}
@@ -141,23 +144,28 @@ export default function Funcionarios() {
                     </div>
                   </div>
 
-                  {/* AÇÕES: TRAVADO PARA MASTER */}
-                  {isMaster && (
-                    <div className="flex items-center gap-1 flex-shrink-0 border-l dark:border-zinc-800 pl-2 ml-1">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(f); setFormOpen(true); }}>
-                        <Pencil className="w-4 h-4 text-zinc-400" />
-                      </Button>
+                  {/* AÇÕES */}
+                  <div className="flex items-center gap-1 flex-shrink-0 border-l dark:border-zinc-800 pl-2 ml-1">
+                    {/* EDITAR: Liberado para todos */}
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(f); setFormOpen(true); }}>
+                      <Pencil className="w-4 h-4 text-zinc-400" />
+                    </Button>
+                    
+                    {/* EXCLUIR: Trancado só para MASTER */}
+                    {isMaster && (
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDeleteTarget(f)}>
                         <Trash2 className="w-4 h-4 text-red-400" />
                       </Button>
-                    </div>
-                  )}
+                    )}
+                  </div>
+
                 </div>
               </Card>
             ))}
           </div>
         )}
 
+        {/* MODAIS (Formulário e Confirmação de Exclusão) */}
         <FuncionarioFormDialog open={formOpen} onOpenChange={setFormOpen} funcionario={editing} onSave={handleSave} isSaving={createMut.isPending || updateMut.isPending} />
 
         <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
@@ -172,6 +180,7 @@ export default function Funcionarios() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
       </div>
     </PullToRefresh>
   );

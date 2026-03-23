@@ -16,6 +16,7 @@ export default function Usuarios() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isSaving, setIsSaving] = useState(false); 
   const [formData, setFormData] = useState({ nome: '', email: '', senha: '', role: 'comum' });
 
   // Barreira de Segurança
@@ -30,7 +31,7 @@ export default function Usuarios() {
       if (!res.ok) throw new Error('Erro ao buscar usuários');
       return res.json();
     },
-    enabled: isMaster // Só busca se for master
+    enabled: isMaster 
   });
 
   if (!isMaster) {
@@ -56,13 +57,19 @@ export default function Usuarios() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
+
+    setIsSaving(true);
     const url = editing ? `http://10.8.1.78:3000/api/usuarios/${editing.id}` : 'http://10.8.1.78:3000/api/usuarios';
     const method = editing ? 'PUT' : 'POST';
 
     try {
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'role': userLogado?.role 
+        },
         body: JSON.stringify(formData)
       });
       
@@ -74,18 +81,32 @@ export default function Usuarios() {
       refetch();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleDelete = async () => {
+    if (!deleteTarget) return;
+    
     try {
-      const res = await fetch(`http://10.8.1.78:3000/api/usuarios/${deleteTarget.id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Erro ao excluir');
+      const res = await fetch(`http://10.8.1.78:3000/api/usuarios/${deleteTarget.id}`, { 
+        method: 'DELETE',
+        headers: { 
+          'Content-Type': 'application/json',
+          'role': userLogado?.role // IMPORTANTE: Enviando role para o backend
+        }
+      });
+      
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao excluir');
+      
       toast.success('Usuário removido do sistema');
       setDeleteTarget(null);
       refetch();
     } catch (err) {
       toast.error(err.message);
+      // Mantemos o modal aberto se for erro de permissão para o usuário ver o toast
     }
   };
 
@@ -97,10 +118,10 @@ export default function Usuarios() {
         
         <div className="flex justify-between items-center px-1">
           <div>
-            <h1 className="text-2xl font-bold uppercase tracking-tight">Acessos</h1>
+            <h1 className="text-2xl font-bold uppercase tracking-tight text-zinc-900 dark:text-white">Acessos</h1>
             <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Gestão de Contas</p>
           </div>
-          <Button onClick={() => handleOpenForm()} className="bg-indigo-600 rounded-xl h-11">
+          <Button onClick={() => handleOpenForm()} className="bg-indigo-600 hover:bg-indigo-700 rounded-xl h-11">
             <Plus className="w-4 h-4 mr-1.5" /> Novo Acesso
           </Button>
         </div>
@@ -110,7 +131,7 @@ export default function Usuarios() {
         ) : (
           <div className="grid gap-3">
             {usuarios.map(u => (
-              <Card key={u.id} className="p-4 dark:bg-[#121214] dark:border-zinc-800 shadow-sm border-zinc-100">
+              <Card key={u.id} className="p-4 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm border-zinc-100">
                 <div className="flex items-center justify-between gap-3">
                   
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -126,10 +147,10 @@ export default function Usuarios() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0 border-l dark:border-zinc-800 pl-2">
-                    <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-400 hover:text-white" onClick={() => handleOpenForm(u)}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-400 hover:text-indigo-600" onClick={() => handleOpenForm(u)}>
                       <Pencil className="w-4 h-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-400 hover:text-red-400" onClick={() => setDeleteTarget(u)} disabled={u.id === userLogado.id}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-400 hover:bg-red-500/10 hover:text-red-500" onClick={() => setDeleteTarget(u)} disabled={u.id === userLogado?.id}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
@@ -185,7 +206,9 @@ export default function Usuarios() {
 
                 <div className="flex gap-2 pt-2 border-t dark:border-zinc-800">
                   <Button type="button" variant="outline" className="flex-1 rounded-xl h-11" onClick={() => setFormOpen(false)}>Cancelar</Button>
-                  <Button type="submit" className="flex-1 rounded-xl h-11 bg-indigo-600 hover:bg-indigo-700">Salvar Conta</Button>
+                  <Button type="submit" disabled={isSaving} className="flex-1 rounded-xl h-11 bg-indigo-600 hover:bg-indigo-700">
+                    {isSaving ? 'Salvando...' : 'Salvar Conta'}
+                  </Button>
                 </div>
               </form>
             </Card>
@@ -201,7 +224,7 @@ export default function Usuarios() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel className="rounded-xl">Voltar</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDelete} className="bg-red-600 rounded-xl">Excluir</AlertDialogAction>
+              <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700 rounded-xl">Excluir</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
