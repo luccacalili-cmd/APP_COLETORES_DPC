@@ -1,5 +1,4 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { base44 } from '@/api/base44Client';
 
 const AuthContext = createContext();
 
@@ -9,13 +8,20 @@ export const AuthProvider = ({ children }) => {
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   useEffect(() => {
-    const checkUserAuth = async () => {
+    const checkUserAuth = () => {
       try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-        setIsAuthenticated(true);
+        // Agora buscamos os dados que você já salva no localStorage no momento do login
+        const userJson = localStorage.getItem('user_lcalili');
+        
+        if (userJson) {
+          const currentUser = JSON.parse(userJson);
+          setUser(currentUser);
+          setIsAuthenticated(true);
+        } else {
+          setIsAuthenticated(false);
+        }
       } catch (error) {
-        console.error('Falha na autenticação:', error);
+        console.error('Falha ao recuperar sessão local:', error);
         setIsAuthenticated(false);
       } finally {
         setIsLoadingAuth(false);
@@ -28,11 +34,13 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     setUser(null);
     setIsAuthenticated(false);
-    base44.auth.logout();
+    // Limpa o armazenamento local para encerrar a sessão
+    localStorage.removeItem('user_lcalili');
+    window.location.href = '/login'; // Redireciona para o login
   };
 
   const navigateToLogin = () => {
-    console.log("Redirecionando para o login...");
+    window.location.href = '/login';
   };
 
   return (

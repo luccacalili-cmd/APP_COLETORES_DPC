@@ -7,49 +7,18 @@ datasource db {
   url      = "postgresql://postgres:admin123@localhost:5432/gestao_coletores?schema=public"
 }
 
-model Funcionario {
+// --- NOVA TABELA: EMPRESAS ---
+model Empresa {
   id           String   @id @default(uuid())
   nome         String   @unique
-  cargo        String?
-  departamento String?
-  matricula    String?  @unique // Otimizado: Busca rápida por crachá/matrícula
-  telefone     String?
-  ativo        Boolean  @default(true)
+  tipo         String   @default("FILIAL") // Pode ser "MATRIZ" ou "FILIAL"
   created_at   DateTime @default(now())
+
+  // Relações (Tudo que pertence a esta empresa)
+  usuarios     Usuario[]
+  funcionarios Funcionario[]
   coletores    Coletor[]
-  historico    HistoricoAtribuicao[]
-
-  @@index([nome]) // Melhora a velocidade da barra de busca por nome
-}
-
-model Coletor {
-  id             String   @id @default(uuid())
-  nome           String   @unique
-  modelo         String?
-  numero_serie   String?  @unique // Otimizado: Essencial para bipar o serial do aparelho
-  status         String   @default("disponivel")
-  observacoes    String?
-  created_at     DateTime @default(now())
-  funcionario_id String?
-  funcionario    Funcionario? @relation(fields: [funcionario_id], references: [id])
-  historico      HistoricoAtribuicao[]
-
-  @@index([status]) // Otimizado: Acelera o filtro de "Disponíveis" vs "Em Uso"
-}
-
-model HistoricoAtribuicao {
-  id             String      @id @default(uuid())
-  tipo           String      // "atribuicao" ou "remocao"
-  data_evento    DateTime    @default(now())
-  coletor_id     String
-  coletor        Coletor     @relation(fields: [coletor_id], references: [id], onDelete: Cascade)
-  funcionario_id String
-  funcionario    Funcionario @relation(fields: [funcionario_id], references: [id], onDelete: Cascade)
-  responsavel     String?
-
-  @@index([coletor_id])
-  @@index([funcionario_id])
-  @@index([data_evento]) // Acelera a geração de relatórios por data
+  historicos   HistoricoAtribuicao[]
 }
 
 model Usuario {
@@ -57,7 +26,79 @@ model Usuario {
   nome       String
   email      String   @unique
   senha      String   
-  cargo      String?  
-  role       String   @default("comum") // Adicione esta linha (master ou comum)
+  role       String   @default("comum") // "super_master", "master", ou "comum"
+  
+  // Vínculo com a empresa (Pode ser nulo apenas para o Super Master global)
+  empresa_id String?  
+  empresa    Empresa? @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
+  
   created_at DateTime @default(now())
+}
+
+model Funcionario {
+  id           String   @id @default(uuid())
+  nome         String   
+  cargo        String?
+  departamento String?
+  matricula    String?  
+  telefone     String?
+  ativo        Boolean  @default(true)
+  created_at   DateTime @default(now())
+  
+  // Vínculo com a empresa
+  empresa_id   String
+  empresa      Empresa  @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
+
+  coletores    Coletor[]
+  historico    HistoricoAtribuicao[]
+
+  // Garante que não existam nomes ou matrículas iguais DENTRO DA MESMA EMPRESA
+  @@unique([nome, empresa_id, ativo])
+  @@unique([matricula, empresa_id])
+  @@index([nome]) 
+}
+
+model Coletor {
+  id             String   @id @default(uuid())
+  nome           String   
+  modelo         String?
+  numero_serie   String?  
+  status         String   @default("disponivel")
+  observacoes    String?
+  created_at     DateTime @default(now())
+
+  ativo Boolean @default(true)
+  
+  // Vínculo com a empresa
+  empresa_id     String
+  empresa        Empresa  @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
+
+  funcionario_id String?
+  funcionario    Funcionario? @relation(fields: [funcionario_id], references: [id])
+  historico      HistoricoAtribuicao[]
+
+  // Garante que o nome do coletor e nº de série sejam únicos DENTRO DA MESMA EMPRESA
+  @@unique([nome, empresa_id, ativo])
+  @@unique([numero_serie, empresa_id, ativo])
+  @@index([status]) 
+}
+
+model HistoricoAtribuicao {
+  id             String      @id @default(uuid())
+  tipo           String      // "atribuicao" ou "remocao"
+  data_evento    DateTime    @default(now())
+  responsavel    String?
+
+  // Vínculo com a empresa
+  empresa_id     String
+  empresa        Empresa     @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
+
+  coletor_id     String
+  coletor        Coletor     @relation(fields: [coletor_id], references: [id], onDelete: Cascade)
+  funcionario_id String
+  funcionario    Funcionario @relation(fields: [funcionario_id], references: [id], onDelete: Cascade)
+
+  @@index([coletor_id])
+  @@index([funcionario_id])
+  @@index([data_evento]) 
 }

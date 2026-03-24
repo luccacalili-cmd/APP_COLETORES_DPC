@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
 
 const emptyForm = { nome: '', cargo: '', departamento: '', matricula: '', telefone: '' };
 
@@ -25,8 +26,12 @@ export default function FuncionarioFormDialog({ open, onOpenChange, funcionario,
   }, [funcionario, open]);
 
   const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.nome.trim()) return;
+    e?.preventDefault();
+    if (!form.nome || !form.nome.trim()) {
+      toast.error('O nome é obrigatório!');
+      return;
+    }
+    // Dispara a função de salvar que está no arquivo pai (Funcionarios.jsx)
     onSave(form);
   };
 
@@ -34,40 +39,54 @@ export default function FuncionarioFormDialog({ open, onOpenChange, funcionario,
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md dark:bg-zinc-900 dark:border-zinc-800">
         <DialogHeader>
-          <DialogTitle className="dark:text-white">{isEdit ? 'Editar Funcionário' : 'Novo Funcionário'}</DialogTitle>
+          <DialogTitle className="dark:text-white uppercase font-black">
+            {isEdit ? 'Editar Funcionário' : 'Novo Funcionário'}
+          </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        
+        {/* Usamos div em vez de form para evitar bloqueios do navegador */}
+        <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="fnome">Nome Completo *</Label>
-            <Input id="fnome" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} placeholder="Ex: João Silva" />
+            <Label htmlFor="fnome" className="text-[10px] font-bold uppercase text-zinc-500">Nome Completo *</Label>
+            <Input id="fnome" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} placeholder="Ex: João Silva" className="dark:bg-black rounded-xl h-11" />
           </div>
+          
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor="cargo">Cargo</Label>
-              <Input id="cargo" value={form.cargo} onChange={e => setForm({ ...form, cargo: e.target.value })} placeholder="Ex: Operador" />
+              <Label htmlFor="cargo" className="text-[10px] font-bold uppercase text-zinc-500">Cargo</Label>
+              <Input id="cargo" value={form.cargo} onChange={e => setForm({ ...form, cargo: e.target.value })} placeholder="Ex: Operador" className="dark:bg-black rounded-xl h-11" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="depto">Departamento</Label>
-              <Input id="depto" value={form.departamento} onChange={e => setForm({ ...form, departamento: e.target.value })} placeholder="Ex: Logística" />
+              <Label htmlFor="depto" className="text-[10px] font-bold uppercase text-zinc-500">Departamento</Label>
+              <Input id="depto" value={form.departamento} onChange={e => setForm({ ...form, departamento: e.target.value })} placeholder="Ex: Logística" className="dark:bg-black rounded-xl h-11" />
             </div>
           </div>
+          
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor="mat">Matrícula</Label>
-              <Input id="mat" value={form.matricula} onChange={e => setForm({ ...form, matricula: e.target.value })} placeholder="Ex: 001234" />
+              <Label htmlFor="mat" className="text-[10px] font-bold uppercase text-zinc-500">Matrícula</Label>
+              <Input id="mat" value={form.matricula} onChange={e => setForm({ ...form, matricula: e.target.value })} placeholder="Ex: 001234" className="dark:bg-black rounded-xl h-11" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="tel">Telefone</Label>
-              <Input id="tel" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} placeholder="Ex: (11) 99999-0000" />
+              <Label htmlFor="tel" className="text-[10px] font-bold uppercase text-zinc-500">Telefone</Label>
+              <Input id="tel" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} placeholder="Ex: (11) 99999-0000" className="dark:bg-black rounded-xl h-11" />
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            <Button type="submit" disabled={isSaving || !form.nome.trim()} className="bg-indigo-600 hover:bg-indigo-700">
-              {isSaving ? 'Salvando...' : isEdit ? 'Salvar' : 'Cadastrar'}
+          
+          <div className="flex gap-2 pt-4 border-t dark:border-zinc-800 mt-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="flex-1 h-11 rounded-xl text-xs uppercase font-bold">
+              Cancelar
             </Button>
-          </DialogFooter>
-        </form>
+            <Button 
+              type="button" 
+              onClick={handleSubmit} 
+              disabled={isSaving || !form.nome?.trim()} 
+              className="flex-1 rounded-xl h-11 bg-indigo-600 hover:bg-indigo-700 text-xs uppercase font-black tracking-wider text-white shadow-lg shadow-indigo-500/20"
+            >
+              {isSaving ? 'Salvando...' : isEdit ? 'Atualizar' : 'Cadastrar'}
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

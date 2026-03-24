@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom'; // Importado para o redirecionamento
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -10,7 +10,7 @@ export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate(); // Inicializado aqui
+  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,23 +21,33 @@ export default function Login({ onLogin }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
-          email: email.trim(), // Remove espaços extras
+          email: email.trim(), 
           senha: senha 
         })
       });
 
       if (response.ok) {
-        const user = await response.json();
+        // userRico contém: id, nome, role e empresa_id (se houver)
+        const userRico = await response.json();
         
-        // Salva no navegador para manter logado
-        localStorage.setItem('user_lcalili', JSON.stringify(user));
+        // 1. Salva no navegador com TODOS os dados da arquitetura Multi-Tenant
+        localStorage.setItem('user_lcalili', JSON.stringify(userRico));
         
-        // Avisa o componente App que o usuário logou
-        onLogin(user);
+        // 2. Notificação mais amigável
+        const primeiroNome = userRico.nome.split(' ')[0];
+        toast.success(`Bem-vindo, ${primeiroNome}!`);
         
-        toast.success(`Bem-vindo, ${user.nome}`);
+        // Se for Master/Comum, avisa de qual empresa ele é. Se for Super, avisa que é Global.
+        if (userRico.role === 'super_master') {
+          toast.info("Acesso Global Autorizado", { icon: '🌍' });
+        } else if (userRico.empresa) {
+          toast.info(`Unidade: ${userRico.empresa.nome}`);
+        }
+
+        // 3. Libera o acesso no App.jsx
+        onLogin(userRico);
         
-        // REDIRECIONAMENTO DIRETO PARA O DASHBOARD
+        // 4. Vai para o Painel
         navigate('/Dashboard'); 
       } else {
         const errorData = await response.json();
@@ -102,8 +112,6 @@ export default function Login({ onLogin }) {
             ) : "Acessar Sistema"}
           </Button>
         </form>
-        
-        
       </Card>
     </div>
   );

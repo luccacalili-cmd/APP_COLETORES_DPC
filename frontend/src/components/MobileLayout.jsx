@@ -1,14 +1,17 @@
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
-import { Home, Smartphone, Users, FileText, Settings, LogOut } from 'lucide-react';
+import { Home, Smartphone, Users, FileText, Settings, LogOut, ChevronDown, Globe } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
+
+// Importação das páginas para o roteamento interno das tabs
 import Dashboard from '../pages/Dashboard';
 import Coletores from '../pages/Coletores';
 import Funcionarios from '../pages/Funcionarios';
 import Relatorios from '../pages/Relatorios';
 import SettingsPage from '../pages/Settings';
-import { toast } from 'sonner';
 
 const navItems = [
   { path: '/Dashboard', label: 'Painel', icon: Home, component: Dashboard },
@@ -24,7 +27,41 @@ export default function MobileLayout() {
   const [direction, setDirection] = useState(0);
   const [prevPath, setPrevPath] = useState(location.pathname);
   
+  // Recupera o usuário logado
   const user = JSON.parse(localStorage.getItem('user_lcalili'));
+  const isSuperMaster = user?.role === 'super_master';
+
+  // --- LÓGICA DE SELEÇÃO GLOBAL (SUPER MASTER) ---
+  const { data: empresas = [] } = useQuery({
+    queryKey: ['empresas'],
+    queryFn: async () => {
+      const res = await fetch('http://10.8.1.78:3000/api/empresas', {
+        headers: { 'role': user?.role }
+      });
+      return res.json();
+    },
+    enabled: !!isSuperMaster // Só busca se for Super Master
+  });
+
+  const handleTrocarUnidade = (empresaId) => {
+    const novaEmpresa = empresas.find(e => e.id === empresaId);
+    if (!novaEmpresa) return;
+
+    // Garante que o usuário da TI não perca o cargo de super_master ao "entrar" na Matriz ou Filial
+    const novoUser = { 
+      ...user, 
+      empresa_id: empresaId, 
+      empresa: novaEmpresa,
+      role: 'super_master' 
+    };
+    
+    localStorage.setItem('user_lcalili', JSON.stringify(novoUser));
+    toast.success(`Contexto alterado: ${novaEmpresa.nome}`);
+    
+    // Recarrega a página para que todos os componentes (Dashboard, etc) 
+    // busquem os dados da nova empresa selecionada
+    window.location.reload();
+  };
 
   const handleLogout = () => {
     localStorage.removeItem('user_lcalili');
@@ -65,19 +102,51 @@ export default function MobileLayout() {
     exit: (dir) => ({ x: dir > 0 ? '-100%' : '100%', opacity: 0 }),
   };
 
-  // Verifica se a rota atual faz parte do menu inferior (BottomNav)
   const isTabRoute = navItems.some(item => item.path === location.pathname);
 
   return (
-    <div className="flex flex-col h-screen bg-zinc-50 dark:bg-black">
+    <div className="flex flex-col h-screen bg-zinc-50 dark:bg-black font-sans">
       <header className="px-4 pt-4 pb-2 flex items-center justify-between bg-zinc-50 dark:bg-black border-b border-zinc-200 dark:border-zinc-800">
-        <div>
-          <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold"> COLETORES </p>
-          <p className="text-sm font-semibold dark:text-white">Olá, {user?.nome?.split(' ')[0] || user?.full_name?.split(' ')[0] || 'Usuário'}</p>
+        <div className="flex-1 min-w-0">
+          {isSuperMaster ? (
+            /* SELETOR ROLANTE PARA TI / SUPER MASTER */
+            <div className="relative inline-flex flex-col">
+              <p className="text-[10px] uppercase font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-1 mb-0.5 tracking-tighter">
+                <Globe className="w-3 h-3" /> TI - GESTÃO CENTRAL
+              </p>
+              <div className="relative flex items-center group">
+                <select 
+                  value={user?.empresa_id}
+                  onChange={(e) => handleTrocarUnidade(e.target.value)}
+                  className="appearance-none bg-transparent text-sm font-bold dark:text-white pr-5 outline-none cursor-pointer uppercase tracking-tight max-w-[220px] truncate"
+                >
+                  <option value="" disabled className="dark:bg-zinc-900 text-zinc-400">Selecione uma Unidade</option>
+                  {empresas.map(emp => (
+                    <option key={emp.id} value={emp.id} className="dark:bg-zinc-900 text-black dark:text-white">
+                      {emp.nome}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 absolute right-0 text-zinc-400 pointer-events-none group-hover:text-indigo-500 transition-colors" />
+              </div>
+            </div>
+          ) : (
+            /* TEXTO ESTÁTICO PARA MASTER/COMUM DA UNIDADE */
+            <>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold"> 
+                {user?.empresa?.nome || 'DPC DISTRIBUIDOR'} 
+              </p>
+              <p className="text-sm font-semibold dark:text-white truncate">
+                Olá, {user?.nome?.split(' ')[0]}
+              </p>
+            </>
+          )}
         </div>
+        
+        {/* Botão de Logout */}
         <button 
           onClick={handleLogout}
-          className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 active:scale-95 transition-all"
+          className="p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 active:scale-95 transition-all shrink-0 ml-2"
         >
           <LogOut className="w-5 h-5" />
         </button>
@@ -105,7 +174,6 @@ export default function MobileLayout() {
                 </motion.div>
               </AnimatePresence>
             ) : (
-              // SE FOR UMA PÁGINA OCULTA (Ex: /Usuarios), MOSTRA ELA AQUI!
               <div className="animate-in fade-in duration-300">
                 <Outlet />
               </div>
@@ -114,11 +182,11 @@ export default function MobileLayout() {
         </div>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 pb-[env(safe-area-inset-bottom)]">
+      <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 pb-[env(safe-area-inset-bottom)] z-40">
         <div className="grid grid-cols-5 h-16">
           {navItems.map(({ path, label, icon: Icon }) => {
-            // Se estiver na tela de Usuários, mantém o ícone de 'Ajustes' aceso!
-            const isActive = location.pathname === path || (path === '/Settings' && location.pathname === '/Usuarios');
+            const isActive = location.pathname === path || 
+              (path === '/Settings' && (location.pathname === '/Usuarios' || location.pathname === '/empresas'));
             
             return (
               <button

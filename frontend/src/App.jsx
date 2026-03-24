@@ -15,15 +15,14 @@ import Funcionarios from './pages/Funcionarios';
 import Settings from './pages/Settings';
 import Relatorios from './pages/Relatorios';
 import Usuarios from './pages/Usuarios';
+import Empresas from './pages/Empresas';
 
 const AuthenticatedApp = () => {
-  // Estado local para controlar a sessão
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('user_lcalili');
     return saved ? JSON.parse(saved) : null;
   });
 
-  // Sincronização entre abas: Se deslogar em uma, desloga em todas
   useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'user_lcalili' && !e.newValue) {
@@ -34,16 +33,16 @@ const AuthenticatedApp = () => {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // Barreira de Segurança: Se não estiver logado, para aqui.
   if (!user) {
     return <Login onLogin={setUser} />;
   }
 
+  // Atalho para verificar se é o chefão
+  const isSuperMaster = user?.role === 'super_master';
+
   return (
     <Routes>
-      {/* O MobileLayout recebe o usuário para mostrar o nome no topo */}
       <Route element={<MobileLayout user={user} />}>
-        {/* Raiz redireciona direto para o Dashboard conforme solicitado */}
         <Route path="/" element={<Navigate to="/Dashboard" replace />} />
         
         <Route path="/Dashboard" element={<Dashboard />} />
@@ -52,9 +51,14 @@ const AuthenticatedApp = () => {
         <Route path="/Relatorios" element={<Relatorios />} />
         <Route path="/Settings" element={<Settings />} />
         <Route path="/Usuarios" element={<Usuarios />} />
+        
+        {/* Rota Protegida: Se não for super_master, redireciona para o Dashboard */}
+        <Route 
+          path="/empresas" 
+          element={isSuperMaster ? <Empresas /> : <Navigate to="/Dashboard" replace />} 
+        />
       </Route>
 
-      {/* Rota coringa para páginas inexistentes */}
       <Route path="*" element={<PageNotFound />} />
     </Routes>
   );
@@ -63,7 +67,6 @@ const AuthenticatedApp = () => {
 function App() {
   return (
     <QueryClientProvider client={queryClientInstance}>
-      {/* O AuthProvider envolve o Router para que o contexto de autenticação funcione em todo o app */}
       <AuthProvider> 
         <Router>
           <AuthenticatedApp />

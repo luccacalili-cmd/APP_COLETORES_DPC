@@ -1,6 +1,4 @@
-import ScannerDialog from '@/components/ScannerDialog';
-import { useState } from 'react';
-import { base44 } from '@/api/base44Client';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,35 +20,66 @@ export default function Funcionarios() {
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // --- CONTROLE DE ACESSO ---
+  // --- LOGICA DE ACESSO E CONTEXTO ---
   const userJson = localStorage.getItem('user_lcalili');
   const userLogado = userJson ? JSON.parse(userJson) : null;
-  const isMaster = userLogado?.role === 'master';
+  
+  const empresaAtivaId = userLogado?.empresa_id || ''; 
+  
+  // REGRA ATUALIZADA:
+  // Master e Super Master podem Criar, Editar e Apagar.
+  // Comum só pode Criar (não vê os botões de editar/excluir).
+  const podeGerenciar = userLogado?.role === 'master' || userLogado?.role === 'super_master';
 
-  const { data: funcionarios = [], isLoading } = useQuery({
-    queryKey: ['funcionarios'],
-    queryFn: () => base44.entities.Funcionario.list(),
-  });
-
-  const totalFuncionarios = funcionarios.length;
-
-  const createMut = useMutation({
-    mutationFn: (data) => base44.entities.Funcionario.create(data),
-    onSuccess: () => { 
-      queryClient.invalidateQueries({ queryKey: ['funcionarios'] }); 
-      setFormOpen(false); 
-      toast.success('Funcionário cadastrado'); 
+  // --- BUSCA DE DADOS ---
+  const { data: rawData = [], isLoading, refetch } = useQuery({
+    queryKey: ['funcionarios', empresaAtivaId],
+    queryFn: async () => {
+      const res = await fetch('http://10.8.1.78:3000/api/funcionarios', {
+        headers: {
+          'role': userLogado?.role,
+          'empresa_id': empresaAtivaId
+        }
+      });
+      if (!res.ok) throw new Error('Erro ao buscar funcionários');
+      return res.json();
     },
   });
 
+  const funcionarios = Array.isArray(rawData) ? rawData : [];
+  const totalFuncionarios = funcionarios.length;
+
+  const createMut = useMutation({
+    mutationFn: async (data) => {
+      const res = await fetch('http://10.8.1.78:3000/api/funcionarios', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'role': userLogado?.role,
+          'empresa_id': empresaAtivaId
+        },
+        body: JSON.stringify(data)
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Erro ao cadastrar');
+      return resData;
+    },
+    onSuccess: () => { 
+      queryClient.invalidateQueries({ queryKey: ['funcionarios', empresaAtivaId] }); 
+      setFormOpen(false); 
+      toast.success('Funcionário cadastrado!'); 
+    },
+    onError: (error) => toast.error(error.message)
+  });
+
   const updateMut = useMutation({
-    // AJUSTADO: Usando fetch direto para enviar o role no header e validar a edição no backend
     mutationFn: async ({ id, data }) => {
       const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'role': userLogado?.role
+          'role': userLogado?.role,
+          'empresa_id': empresaAtivaId
         },
         body: JSON.stringify(data)
       });
@@ -59,13 +88,12 @@ export default function Funcionarios() {
       return resData;
     },
     onSuccess: () => { 
-      queryClient.invalidateQueries({ queryKey: ['funcionarios'] }); 
+      queryClient.invalidateQueries({ queryKey: ['funcionarios', empresaAtivaId] }); 
       setFormOpen(false); 
-      toast.success('Funcionário atualizado'); 
+      setEditing(null);
+      toast.success('Dados atualizados'); 
     },
-    onError: (error) => {
-      toast.error(error.message || 'Erro ao atualizar funcionário');
-    }
+    onError: (error) => toast.error(error.message)
   });
 
   const deleteMut = useMutation({
@@ -73,34 +101,31 @@ export default function Funcionarios() {
       const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
         method: 'DELETE',
         headers: {
-          'Content-Type': 'application/json',
-          'role': userLogado?.role 
+          'role': userLogado?.role,
+          'empresa_id': empresaAtivaId
         }
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao excluir');
-      return data;
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Erro ao remover');
+      }
+      return res.json();
     },
     onSuccess: () => { 
-      queryClient.invalidateQueries({ queryKey: ['funcionarios'] }); 
+      queryClient.invalidateQueries({ queryKey: ['funcionarios', empresaAtivaId] }); 
       setDeleteTarget(null); 
-      toast.success('Funcionário removido'); 
+      toast.success('Removido com sucesso'); 
     },
-    onError: (error) => {
-      toast.error(error.message || 'Erro ao excluir funcionário');
-    }
+    onError: (error) => toast.error(error.message)
   });
 
   const handleSave = (formData) => {
     const nomeExiste = funcionarios.some(f => 
-      f.nome.toLowerCase() === formData.nome.toLowerCase() && 
+      f.nome?.toLowerCase() === formData.nome?.toLowerCase() && 
       (!editing || f.id !== editing.id)
     );
     
-    if (nomeExiste) {
-      toast.error('Já existe um funcionário com este nome');
-      return;
-    }
+    if (nomeExiste) return toast.error('Nome já cadastrado nesta unidade');
 
     if (editing) {
       updateMut.mutate({ id: editing.id, data: formData });
@@ -109,82 +134,61 @@ export default function Funcionarios() {
     }
   };
 
-  const handleRefresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['funcionarios'] });
-  };
-
   const filtered = funcionarios.filter(f =>
     f.nome?.toLowerCase().includes(search.toLowerCase()) ||
-    f.matricula?.toLowerCase().includes(search.toLowerCase()) ||
-    f.cargo?.toLowerCase().includes(search.toLowerCase()) ||
-    f.departamento?.toLowerCase().includes(search.toLowerCase())
+    f.matricula?.toLowerCase().includes(search.toLowerCase())
   );
 
-  if (isLoading) {
-    return <div className="flex items-center justify-center py-20"><div className="w-6 h-6 border-2 border-zinc-200 border-t-indigo-600 rounded-full animate-spin" /></div>;
-  }
+  if (isLoading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-4 border-t-indigo-600 rounded-full animate-spin" /></div>;
 
   return (
-    <PullToRefresh onRefresh={handleRefresh}>
+    <PullToRefresh onRefresh={() => refetch()}>
       <div className="space-y-6 pb-20">
         
-        {/* CABEÇALHO */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+        <div className="flex justify-between items-center px-1">
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 dark:text-white tracking-tight uppercase">Funcionários</h1>
-            <div className="mt-1 text-[10px] uppercase font-bold tracking-wider">
-              <span className="text-zinc-500 text-xs lowercase font-normal">Total: <strong>{totalFuncionarios}</strong></span>
-            </div>
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-white uppercase tracking-tight">Funcionários</h1>
+            <p className="text-[10px] font-bold text-zinc-500 uppercase">Unidade: {userLogado?.empresa?.nome || 'Selecionada'}</p>
           </div>
           
-          <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 hover:bg-indigo-700 h-11 rounded-xl" >
-            <Plus className="w-4 h-4 mr-1.5" /> Novo Funcionário
+          <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 h-11 rounded-xl">
+            <Plus className="w-4 h-4 mr-1.5" /> Novo
           </Button>
         </div>
 
-        {/* BARRA DE BUSCA */}
         <div className="relative max-w-sm px-1">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar funcionário..." className="pl-10 h-12 rounded-xl border-zinc-200 dark:border-zinc-800 shadow-none" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar..." className="pl-10 h-12 rounded-xl" />
         </div>
 
-        {/* LISTAGEM */}
         {filtered.length === 0 ? (
-          <EmptyState icon={Users} title="Nenhum funcionário" description={funcionarios.length === 0 ? 'Cadastre o primeiro' : 'Tente outra busca'} />
+          <EmptyState icon={Users} title="Nenhum resultado" description="Tente outra busca ou mude de unidade." />
         ) : (
           <div className="grid gap-2">
             {filtered.map(f => (
-              <Card key={f.id} className="p-4 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm border-zinc-100">
+              <Card key={f.id} className="p-4 dark:bg-zinc-900 shadow-sm transition-all hover:border-indigo-500/30">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-indigo-50 dark:bg-indigo-900/30">
-                      <Users className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center">
+                      <Users className="w-5 h-5 text-indigo-600" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-zinc-900 dark:text-white truncate uppercase tracking-tighter">{f.nome}</p>
-                      <p className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate font-medium uppercase tracking-tight">
-                        {[f.cargo, f.departamento].filter(Boolean).join(' · ') || 'OPERADOR'}
-                        {f.matricula && <span className="text-zinc-300 dark:text-zinc-600"> — MAT: {f.matricula}</span>}
-                      </p>
+                    <div className="truncate">
+                      <p className="text-sm font-bold text-zinc-900 dark:text-white uppercase truncate">{f.nome}</p>
+                      <p className="text-[10px] text-zinc-400 uppercase font-medium">{f.cargo || 'Operador'} • MAT: {f.matricula || '---'}</p>
                     </div>
                   </div>
 
-                  {/* AÇÕES */}
-                  <div className="flex items-center gap-1 flex-shrink-0 border-l dark:border-zinc-800 pl-2 ml-1">
-                    {/* EDITAR: Trancado só para MASTER */}
-                    {isMaster && (
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(f); setFormOpen(true); }}>
+                  {/* Mostra botões de gestão apenas para Master ou Super Master */}
+                  {podeGerenciar && (
+                    <div className="flex items-center gap-1 border-l pl-2 dark:border-zinc-800">
+                      <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => { setEditing(f); setFormOpen(true); }}>
                         <Pencil className="w-4 h-4 text-zinc-400" />
                       </Button>
-                    )}
-                    
-                    {/* EXCLUIR: Trancado só para MASTER */}
-                    {isMaster && (
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDeleteTarget(f)}>
+                      <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setDeleteTarget(f)}>
                         <Trash2 className="w-4 h-4 text-red-400" />
                       </Button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </Card>
             ))}
@@ -194,20 +198,19 @@ export default function Funcionarios() {
         <FuncionarioFormDialog open={formOpen} onOpenChange={setFormOpen} funcionario={editing} onSave={handleSave} isSaving={createMut.isPending || updateMut.isPending} />
 
         <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
-          <AlertDialogContent className="dark:bg-zinc-900 border-zinc-800">
+          <AlertDialogContent className="dark:bg-zinc-900 rounded-2xl">
             <AlertDialogHeader>
-              <AlertDialogTitle className="dark:text-white uppercase text-sm">Excluir funcionário?</AlertDialogTitle>
-              <AlertDialogDescription className="dark:text-zinc-400 text-xs">Tem certeza que deseja excluir "{deleteTarget?.nome}"? O histórico de logs será mantido nos relatórios.</AlertDialogDescription>
+              <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mx-auto mb-3">
+                <Trash2 className="w-8 h-8 text-red-600" />
+              </div>
+              <AlertDialogTitle className="uppercase font-black text-center">Desativar Funcionário?</AlertDialogTitle>
+              <AlertDialogDescription className="text-center text-xs">
+                O funcionário <strong>{deleteTarget?.nome}</strong> será desativado desta unidade.
+              </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel className="rounded-xl">Cancelar</AlertDialogCancel>
-              <AlertDialogAction 
-                onClick={() => deleteMut.mutate(deleteTarget.id)} 
-                disabled={deleteMut.isPending}
-                className="bg-red-600 hover:bg-red-700 rounded-xl"
-              >
-                {deleteMut.isPending ? 'Excluindo...' : 'Confirmar'}
-              </AlertDialogAction>
+            <AlertDialogFooter className="flex-col gap-2 mt-4">
+              <AlertDialogAction onClick={() => deleteMut.mutate(deleteTarget.id)} className="bg-red-600 h-11 rounded-xl w-full">Confirmar Exclusão</AlertDialogAction>
+              <AlertDialogCancel className="h-11 rounded-xl w-full">Cancelar</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

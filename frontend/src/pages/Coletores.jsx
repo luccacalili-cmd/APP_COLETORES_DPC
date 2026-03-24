@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
-import { base44 } from '@/api/base44Client';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useLocation } from 'react-router-dom'; // Adicionado para detectar troca de aba
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -20,6 +20,7 @@ import {
 
 export default function Coletores() {
   const queryClient = useQueryClient();
+  const location = useLocation(); // Hook para monitorar a URL atual
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -29,67 +30,134 @@ export default function Coletores() {
 
   const userJson = localStorage.getItem('user_lcalili');
   const userLogado = userJson ? JSON.parse(userJson) : null;
-  const isMaster = userLogado?.role === 'master';
+  const isMaster = userLogado?.role === 'master' || userLogado?.role === 'super_master';
 
-  const { data: coletores = [], isLoading } = useQuery({
+  // --- BUSCA DE COLETORES COM CACHE BUSTER ---
+  const { data: coletores = [], isLoading, refetch: refetchColetores } = useQuery({
     queryKey: ['coletores'],
-    queryFn: () => base44.entities.Coletor.list(),
+    queryFn: async () => {
+      const res = await fetch(`http://10.8.1.78:3000/api/coletores?cachebuster=${Date.now()}`, {
+        headers: {
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id
+        }
+      });
+      return res.json();
+    },
+    networkMode: 'always', 
+    staleTime: 0,
+    gcTime: 0,
   });
 
-  const { data: funcionarios = [] } = useQuery({
+  // --- BUSCA DE FUNCIONÁRIOS COM CACHE BUSTER ---
+  const { data: funcionarios = [], refetch: refetchFuncionarios } = useQuery({
     queryKey: ['funcionarios'],
-    queryFn: () => base44.entities.Funcionario.list(),
+    queryFn: async () => {
+      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios?cachebuster=${Date.now()}`, {
+        headers: {
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id
+        }
+      });
+      return res.json();
+    },
+    networkMode: 'always',
+    staleTime: 0,
+    gcTime: 0,
   });
 
-  const { emUso, disponiveis, outros } = useMemo(() => {
-    const filtrados = coletores.filter(c =>
-      c.nome?.toLowerCase().includes(search.toLowerCase()) ||
-      c.numero_serie?.toLowerCase().includes(search.toLowerCase()) ||
-      c.funcionario_nome?.toLowerCase().includes(search.toLowerCase())
-    );
-
-    return {
-      emUso: filtrados.filter(c => c.status === 'em_uso'),
-      disponiveis: filtrados.filter(c => c.status === 'disponivel'),
-      outros: filtrados.filter(c => c.status !== 'em_uso' && c.status !== 'disponivel')
-    };
-  }, [coletores, search]);
-
-  const chartData = [
-    { name: 'Disponíveis', value: disponiveis.length, color: '#22c55e' },
-    { name: 'Em Uso', value: emUso.length, color: '#4f46e5' },
-  ];
+  // ATUALIZAÇÃO AUTOMÁTICA AO ENTRAR NA ABA OU MUDAR ROTA
+  useEffect(() => {
+    refetchColetores();
+    refetchFuncionarios();
+  }, [location.pathname, refetchColetores, refetchFuncionarios]);
 
   const updateMut = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Coletor.update(id, data),
+    mutationFn: async ({ id, data }) => {
+      const res = await fetch(`http://10.8.1.78:3000/api/coletores/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id
+        },
+        body: JSON.stringify(data)
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Erro ao atualizar');
+      return resData;
+    },
     onSuccess: () => { 
       queryClient.invalidateQueries({ queryKey: ['coletores'] }); 
       setFormOpen(false); 
-      setAssignOpen(false); 
+      setEditing(null);
+      toast.success('Coletor atualizado!'); 
     },
+    onError: (err) => toast.error(err.message)
   });
 
   const deleteMut = useMutation({
-    mutationFn: (id) => base44.entities.Coletor.delete(id),
+    mutationFn: async (id) => {
+      const res = await fetch(`http://10.8.1.78:3000/api/coletores/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id
+        }
+      });
+      if (!res.ok) {
+        const resData = await res.json();
+        throw new Error(resData.error || 'Erro ao excluir');
+      }
+      return res.json();
+    },
     onSuccess: () => { 
       queryClient.invalidateQueries({ queryKey: ['coletores'] }); 
       setDeleteTarget(null); 
-      toast.success('Coletor excluído'); 
+      toast.success('Coletor excluído com sucesso'); 
     },
+    onError: (err) => toast.error(err.message)
   });
+
+  const handleSave = async (formData) => {
+    if (editing) {
+      updateMut.mutate({ id: editing.id, data: formData });
+    } else {
+      try {
+        const res = await fetch('http://10.8.1.78:3000/api/coletores', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'role': userLogado?.role,
+            'empresa_id': userLogado?.empresa_id
+          },
+          body: JSON.stringify(formData)
+        });
+        const resData = await res.json();
+        if (!res.ok) throw new Error(resData.error || 'Erro ao cadastrar');
+        queryClient.invalidateQueries({ queryKey: ['coletores'] });
+        setFormOpen(false);
+        toast.success('Novo coletor cadastrado');
+      } catch (e) {
+        toast.error(e.message);
+      }
+    }
+  };
 
   const handleAssign = async (coletor, func) => {
     try {
       const coletorEmUso = coletores.find(c => c.funcionario_nome === func.nome && c.id !== coletor.id);
-      
       if (coletorEmUso) {
         toast.error(`Bloqueado: ${func.nome} já pegou o ${coletorEmUso.nome}`);
         return; 
       }
-
       const res = await fetch('http://10.8.1.78:3000/api/atribuir', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id 
+        },
         body: JSON.stringify({
           coletor_id: coletor.id,
           funcionario_id: func.id,
@@ -97,10 +165,8 @@ export default function Coletores() {
           responsavel: userLogado?.nome || 'Sistema'
         })
       });
-
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro na requisição');
-
       queryClient.invalidateQueries({ queryKey: ['coletores'] });
       queryClient.invalidateQueries({ queryKey: ['historico'] });
       toast.success('Atribuído com sucesso!');
@@ -113,10 +179,13 @@ export default function Coletores() {
   const handleUnassign = async (coletor) => {
     try {
       const idDono = coletor.funcionario_id || coletor.funcionarioId || coletor.funcionario?.id;
-
       const res = await fetch('http://10.8.1.78:3000/api/atribuir', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'role': userLogado?.role,
+          'empresa_id': userLogado?.empresa_id 
+        },
         body: JSON.stringify({
           coletor_id: coletor.id,
           funcionario_id: idDono,
@@ -124,10 +193,8 @@ export default function Coletores() {
           responsavel: userLogado?.nome || 'Sistema'
         })
       });
-
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro na requisição');
-
       queryClient.invalidateQueries({ queryKey: ['coletores'] });
       queryClient.invalidateQueries({ queryKey: ['historico'] });
       toast.success('Coletor devolvido!');
@@ -137,17 +204,23 @@ export default function Coletores() {
     }
   };
 
-  const handleSave = (formData) => {
-    if (editing) {
-      updateMut.mutate({ id: editing.id, data: formData }, { onSuccess: () => toast.success('Atualizado')});
-    } else {
-      base44.entities.Coletor.create(formData).then(() => {
-        queryClient.invalidateQueries({ queryKey: ['coletores'] });
-        setFormOpen(false);
-        toast.success('Novo coletor cadastrado');
-      });
-    }
-  };
+  const { emUso, disponiveis, outros } = useMemo(() => {
+    const filtrados = coletores.filter(c =>
+      c.nome?.toLowerCase().includes(search.toLowerCase()) ||
+      c.numero_serie?.toLowerCase().includes(search.toLowerCase()) ||
+      c.funcionario_nome?.toLowerCase().includes(search.toLowerCase())
+    );
+    return {
+      emUso: filtrados.filter(c => c.status === 'em_uso'),
+      disponiveis: filtrados.filter(c => c.status === 'disponivel'),
+      outros: filtrados.filter(c => c.status !== 'em_uso' && c.status !== 'disponivel')
+    };
+  }, [coletores, search]);
+
+  const chartData = [
+    { name: 'Disponíveis', value: disponiveis.length, color: '#22c55e' },
+    { name: 'Em Uso', value: emUso.length, color: '#4f46e5' },
+  ];
 
   const handleRefresh = async () => {
     await Promise.all([
@@ -160,12 +233,11 @@ export default function Coletores() {
 
   const RenderColetorCard = (c) => {
     const isManutencao = c.status === 'manutencao' || c.status === 'em_manutencao';
-    const cardClickable = !isMaster && !isManutencao;
+    const cardClickable = !isManutencao;
 
     const handleCardClick = () => {
-      if (isMaster) return; 
       if (isManutencao) {
-        toast.error('Este coletor está em manutenção e não pode ser atribuído.');
+        toast.error('Este coletor está em manutenção.');
         return;
       }
       setAssignColetor(c); 
@@ -178,11 +250,9 @@ export default function Coletores() {
         className={`dark:bg-[#121214] dark:border-zinc-800 shadow-sm border-zinc-100 overflow-hidden transition-all ${
           cardClickable ? 'cursor-pointer active:scale-[0.98] hover:bg-zinc-50 dark:hover:bg-zinc-800/50' : ''
         } ${isManutencao ? 'opacity-60 grayscale-[0.2]' : ''}`}
-        onClick={!isMaster ? handleCardClick : undefined}
+        onClick={handleCardClick}
       >
         <div className="p-3 sm:p-4 flex items-center justify-between gap-4">
-          
-          {/* BLOCO 1: ÍCONE E NÚMERO DO COLETOR */}
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isManutencao ? 'bg-zinc-200 dark:bg-zinc-800' : 'bg-indigo-50 dark:bg-indigo-900/20'}`}>
               <Smartphone className={`w-5 h-5 ${isManutencao ? 'text-zinc-500' : 'text-indigo-500'}`} />
@@ -192,7 +262,6 @@ export default function Coletores() {
             </span>
           </div>
 
-          {/* BLOCO 2: NOME DO FUNCIONÁRIO OU STATUS DE DESTAQUE */}
           <div className="flex-1 flex justify-center min-w-0">
             {c.status === 'em_uso' ? (
               <span className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-tight truncate">
@@ -205,40 +274,13 @@ export default function Coletores() {
             )}
           </div>
 
-          {/* BLOCO 3: S/N E AÇÕES */}
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
             <span className="hidden sm:block text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
               {c.numero_serie || 'S/N'}
             </span>
-            
             <StatusBadge status={c.status} />
-
             <div className="flex items-center gap-1">
-              
-              {/* BOTÃO DE ATRIBUIR / BLOQUEIO DE MANUTENÇÃO */}
-              {isManutencao ? (
-                <div 
-                  className="h-8 w-8 flex items-center justify-center cursor-not-allowed" 
-                  onClick={(e) => { e.stopPropagation(); toast.error('Coletor em manutenção não pode ser atribuído.'); }}
-                >
-                  <Ban className="w-5 h-5 text-rose-500 opacity-80" />
-                </div>
-              ) : isMaster ? (
-                <Button 
-                  size="icon" 
-                  variant="ghost"
-                  className="h-8 w-8 text-zinc-400 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
-                  onClick={(e) => { e.stopPropagation(); setAssignColetor(c); setAssignOpen(true); }}
-                >
-                  <UserPlus className="w-5 h-5" />
-                </Button>
-              ) : (
-                <div className="h-8 w-8 flex items-center justify-center">
-                  <UserPlus className="w-5 h-5 text-zinc-500" />
-                </div>
-              )}
-
-              {/* BOTÕES MASTER: EDITAR E EXCLUIR */}
+              <UserPlus className={`w-5 h-5 ${isManutencao ? 'text-zinc-300' : 'text-zinc-400'}`} />
               {isMaster && (
                 <>
                   <Button size="icon" variant="ghost" className="h-8 w-8 text-zinc-400 hover:text-white transition-colors" onClick={(e) => { e.stopPropagation(); setEditing(c); setFormOpen(true); }}>
@@ -251,7 +293,6 @@ export default function Coletores() {
               )}
             </div>
           </div>
-
         </div>
       </Card>
     );
@@ -263,7 +304,6 @@ export default function Coletores() {
         <div className="flex justify-between items-center px-1">
           <div>
             <h1 className="text-2xl font-bold uppercase tracking-tight">Coletores</h1>
-            <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">  </p>
           </div>
           {isMaster && (
             <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-indigo-600 rounded-xl h-11">
