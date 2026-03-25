@@ -7,6 +7,7 @@ import { Lock, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function Login({ onLogin }) {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,7 +18,7 @@ export default function Login({ onLogin }) {
     setLoading(true);
 
     try {
-      const response = await fetch('http://10.8.1.78:3000/api/login', {
+      const response = await fetch(`${API_URL}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 

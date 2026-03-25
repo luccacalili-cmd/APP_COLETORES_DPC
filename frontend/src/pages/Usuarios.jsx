@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export default function Usuarios() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -32,7 +33,7 @@ export default function Usuarios() {
   const { data: usuarios = [], isLoading, refetch } = useQuery({
     queryKey: ['usuarios'],
     queryFn: async () => {
-      const res = await fetch('http://10.8.1.78:3000/api/usuarios', {
+      const res = await fetch(`${API_URL}/usuarios`, {
         headers: { 
           'role': userLogado?.role,
           'empresa_id': userLogado?.empresa_id
@@ -48,7 +49,7 @@ export default function Usuarios() {
   const { data: empresas = [] } = useQuery({
     queryKey: ['empresas'],
     queryFn: async () => {
-      const res = await fetch('http://10.8.1.78:3000/api/empresas', {
+      const res = await fetch(`${API_URL}/empresas`, {
         headers: { 'role': userLogado?.role }
       });
       return res.json();
@@ -91,7 +92,7 @@ export default function Usuarios() {
     if (isSaving) return;
     setIsSaving(true);
 
-    const url = editing ? `http://10.8.1.78:3000/api/usuarios/${editing.id}` : 'http://10.8.1.78:3000/api/usuarios';
+    const url = editing ? `${API_URL}/usuarios/${editing.id}` : `${API_URL}/usuarios`;
     const method = editing ? 'PUT' : 'POST';
 
     // Se for criação, a senha é obrigatória.
@@ -136,7 +137,7 @@ export default function Usuarios() {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      const res = await fetch(`http://10.8.1.78:3000/api/usuarios/${deleteTarget.id}`, { 
+      const res = await fetch(`${API_URL}/usuarios/${deleteTarget.id}`, { 
         method: 'DELETE',
         headers: { 
           'role': userLogado?.role,

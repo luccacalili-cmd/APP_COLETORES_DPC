@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export default function Empresas() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -37,7 +38,7 @@ export default function Empresas() {
     mutationFn: async (data) => {
       if (editing) {
         // Rota de Edição (PUT)
-        const res = await fetch(`http://10.8.1.78:3000/api/empresas/${editing.id}`, {
+        const res = await fetch(`${API_URL}/empresas/${editing.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'role': userLogado?.role },
           body: JSON.stringify(data)
@@ -62,7 +63,7 @@ export default function Empresas() {
   // --- MUTAÇÃO (EXCLUIR) ---
   const deleteMut = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`http://10.8.1.78:3000/api/empresas/${id}`, {
+      const res = await fetch(`${API_URL}/empresas/${id}`, {
         method: 'DELETE',
         headers: { 'role': userLogado?.role }
       });

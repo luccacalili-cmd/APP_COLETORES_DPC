@@ -622,7 +622,8 @@ app.post('/api/login', async (req, res) => {
 });
 
 const PORT = 3000;
+const PUBLIC_API_URL = process.env.PUBLIC_API_URL || `http://localhost:${PORT}`;
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Backend rodando em: http://10.8.1.78:${PORT}`);
+  console.log(`🚀 Backend rodando em: ${PUBLIC_API_URL}`);
 });

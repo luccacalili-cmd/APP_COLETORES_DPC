@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export default function Coletores() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const queryClient = useQueryClient();
   const location = useLocation(); // Hook para monitorar a URL atual
   const [search, setSearch] = useState('');
@@ -36,7 +37,7 @@ export default function Coletores() {
   const { data: coletores = [], isLoading, refetch: refetchColetores } = useQuery({
     queryKey: ['coletores'],
     queryFn: async () => {
-      const res = await fetch(`http://10.8.1.78:3000/api/coletores?cachebuster=${Date.now()}`, {
+      const res = await fetch(`${API_URL}/coletores?cachebuster=${Date.now()}`, {
         headers: {
           'role': userLogado?.role,
           'empresa_id': userLogado?.empresa_id
@@ -53,7 +54,7 @@ export default function Coletores() {
   const { data: funcionarios = [], refetch: refetchFuncionarios } = useQuery({
     queryKey: ['funcionarios'],
     queryFn: async () => {
-      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios?cachebuster=${Date.now()}`, {
+      const res = await fetch(`${API_URL}/funcionarios?cachebuster=${Date.now()}`, {
         headers: {
           'role': userLogado?.role,
           'empresa_id': userLogado?.empresa_id
@@ -74,7 +75,7 @@ export default function Coletores() {
 
   const updateMut = useMutation({
     mutationFn: async ({ id, data }) => {
-      const res = await fetch(`http://10.8.1.78:3000/api/coletores/${id}`, {
+      const res = await fetch(`${API_URL}/coletores/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -98,7 +99,7 @@ export default function Coletores() {
 
   const deleteMut = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`http://10.8.1.78:3000/api/coletores/${id}`, {
+      const res = await fetch(`${API_URL}/coletores/${id}`, {
         method: 'DELETE',
         headers: {
           'role': userLogado?.role,
@@ -124,7 +125,7 @@ export default function Coletores() {
       updateMut.mutate({ id: editing.id, data: formData });
     } else {
       try {
-        const res = await fetch('http://10.8.1.78:3000/api/coletores', {
+        const res = await fetch(`${API_URL}/coletores`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -151,7 +152,7 @@ export default function Coletores() {
         toast.error(`Bloqueado: ${func.nome} já pegou o ${coletorEmUso.nome}`);
         return; 
       }
-      const res = await fetch('http://10.8.1.78:3000/api/atribuir', {
+      const res = await fetch(`${API_URL}/atribuir`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -179,7 +180,7 @@ export default function Coletores() {
   const handleUnassign = async (coletor) => {
     try {
       const idDono = coletor.funcionario_id || coletor.funcionarioId || coletor.funcionario?.id;
-      const res = await fetch('http://10.8.1.78:3000/api/atribuir', {
+      const res = await fetch(`${API_URL}/atribuir`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

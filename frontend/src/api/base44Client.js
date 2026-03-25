@@ -1,5 +1,5 @@
 // src/api/base44Client.js
-const API_URL = 'http://10.8.1.78:3000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
 
 // Função auxiliar para pegar os headers dinamicamente
 const getHeaders = () => {
