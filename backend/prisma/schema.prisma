@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = "postgresql://postgres:admin123@localhost:5432/gestao_coletores?schema=public"
+  url      = env("DATABASE_URL")
 }
 
 // --- NOVA TABELA: EMPRESAS ---
