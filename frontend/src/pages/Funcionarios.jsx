@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 export default function Funcionarios() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -35,7 +36,7 @@ export default function Funcionarios() {
   const { data: rawData = [], isLoading, refetch } = useQuery({
     queryKey: ['funcionarios', empresaAtivaId],
     queryFn: async () => {
-      const res = await fetch('http://10.8.1.78:3000/api/funcionarios', {
+      const res = await fetch(`${API_URL}/funcionarios`, {
         headers: {
           'role': userLogado?.role,
           'empresa_id': empresaAtivaId
@@ -51,7 +52,7 @@ export default function Funcionarios() {
 
   const createMut = useMutation({
     mutationFn: async (data) => {
-      const res = await fetch('http://10.8.1.78:3000/api/funcionarios', {
+      const res = await fetch(`${API_URL}/funcionarios`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -74,7 +75,7 @@ export default function Funcionarios() {
 
   const updateMut = useMutation({
     mutationFn: async ({ id, data }) => {
-      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
+      const res = await fetch(`${API_URL}/funcionarios/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -98,7 +99,7 @@ export default function Funcionarios() {
 
   const deleteMut = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`http://10.8.1.78:3000/api/funcionarios/${id}`, {
+      const res = await fetch(`${API_URL}/funcionarios/${id}`, {
         method: 'DELETE',
         headers: {
           'role': userLogado?.role,

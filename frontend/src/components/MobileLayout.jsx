@@ -22,6 +22,7 @@ const navItems = [
 ];
 
 export default function MobileLayout() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const location = useLocation();
   const navigate = useNavigate();
   const [direction, setDirection] = useState(0);
@@ -35,7 +36,7 @@ export default function MobileLayout() {
   const { data: empresas = [] } = useQuery({
     queryKey: ['empresas'],
     queryFn: async () => {
-      const res = await fetch('http://10.8.1.78:3000/api/empresas', {
+      const res = await fetch(`${API_URL}/empresas`, {
         headers: { 'role': user?.role }
       });
       return res.json();

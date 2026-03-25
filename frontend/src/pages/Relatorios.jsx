@@ -9,6 +9,7 @@ import { ptBR } from 'date-fns/locale';
 import EmptyState from '@/components/EmptyState';
 
 export default function Relatorios() {
+  const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000/api';
   const [ordenacao, setOrdenacao] = useState('data');
 
   // Recupera dados do usuário logado para os Headers
@@ -19,7 +20,7 @@ export default function Relatorios() {
   const { data: historico = [], isLoading } = useQuery({
     queryKey: ['historico'],
     queryFn: async () => {
-      const res = await fetch(`http://10.8.1.78:3000/api/historico?t=${Date.now()}`, {
+      const res = await fetch(`${API_URL}/historico?t=${Date.now()}`, {
         headers: {
           'role': userLogado?.role,
           'empresa_id': userLogado?.empresa_id
